@@ -10,7 +10,7 @@ if __name__ == "__main__":
     ## Show it on screen
     ## Note: implement show_images in utils/functions.py
     input_path = os.path.join("resources", "img.png")
-    output_path = os.path.join(os.getcwd(), "results")
+    output_path = os.path.join(os.getcwd(), "resources/results")
     img = cv2.imread(input_path, cv2.IMREAD_COLOR)
     show_images([img], ["Display Image"])
 
@@ -22,6 +22,7 @@ if __name__ == "__main__":
     small_img = scale_down(img)
     show_images([small_img], ["Small Image"])
     save_images([small_img], [os.path.join(output_path, "small.jpg")])
+    print(output_path)
 
     ## TODO 3.3
     ## Create and save 3 single-channel images from small image

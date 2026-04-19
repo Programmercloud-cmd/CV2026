@@ -8,7 +8,6 @@ import re
 
 epsilon = .0001
 
-
 def all_similar(t1, t2):
     """Test the maximum square error is lesser than epsilon."""
     delta = (t1 - t2) ** 2

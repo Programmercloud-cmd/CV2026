@@ -20,8 +20,11 @@ def show_images(images: t_image_list, names: t_str_list) -> None:
     Returns:
         None
     """
-    raise NotImplementedError
-
+    while True:
+        for i in range(0, len(images)):
+            cv2.imshow(names[i], images[i])
+        if cv2.waitKey(delay=0):
+            break
 
 def save_images(images: t_image_list, filenames: t_str_list, **kwargs) -> None:
     """Saves one or more images at once.
@@ -35,7 +38,8 @@ def save_images(images: t_image_list, filenames: t_str_list, **kwargs) -> None:
     Returns:
         None
     """
-    raise NotImplementedError
+    for i in range(0, len(images)):
+        cv2.imwrite(filename=filenames[i], img=images[i])
 
 
 def scale_down(image: np.array) -> np.array:
@@ -47,8 +51,8 @@ def scale_down(image: np.array) -> np.array:
     Returns:
         A numpy array with an opencv image half the size of the original image
     """
-    raise NotImplementedError
-
+    return cv2.resize(src=image, dsize=None, fx=0.5, fy=0.5, interpolation=cv2.INTER_AREA)
+    
 
 def separate_channels(colored_image: np.array) -> t_image_triplet:
     """Takes an BGR color image and splits it three images.
@@ -60,4 +64,12 @@ def separate_channels(colored_image: np.array) -> t_image_triplet:
         A tuple with three BGR images the first one containing only the Blue channel active, the second one only the
         green, and the third one only the red.
     """
-    raise NotImplementedError
+    print(np.shape(colored_image))
+    blue_img = colored_image.copy()
+    blue_img[:,:,[1,2]] = 0
+    green_img = colored_image.copy()
+    green_img[:,:,[0,2]] = 0
+    red_img = colored_image.copy()
+    red_img[:,:,[0,1]] = 0
+    return blue_img, green_img, red_img
+
