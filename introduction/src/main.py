@@ -14,7 +14,7 @@ if __name__ == "__main__":
     img = cv2.imread(input_path, cv2.IMREAD_COLOR)
     show_images([img], ["Display Image"])
 
-    ## TODO 3.2
+    ## TODO 3.2r
     ## Resize Image by a factor of 0.5
     ## Show it on screen
     ## Save as small.jpg
