@@ -3,6 +3,7 @@ import os
 import cv2
 import sys
 sys.path.append(".")
+print(f"sys.path: {sys.path}")
 from utils import show_images, compute_harris_response, detect_corners, save_images, detect_edges, draw_mask, draw_points
 
 

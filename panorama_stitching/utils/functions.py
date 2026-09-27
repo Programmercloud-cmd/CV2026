@@ -71,8 +71,13 @@ def extract_features(img: t_img, num_features: int = 500) -> Tuple[t_points, t_d
     Returns:
         A tuple containing a numpy array of [N x 2] and numpy array of [N x 32]
     """
-    #TODO : Hint - you will need cv2.ORB_create
-    raise NotImplementedError
+    # ORB supplies both keypoint locations and their 32-byte descriptors.
+    orb = cv2.ORB_create(num_features)
+    keypoints, descriptors = orb.detectAndCompute(img, None)
+    points = np.array([kp.pt for kp in keypoints], dtype=np.float32).reshape(-1, 2)
+    if descriptors is None:
+        descriptors = np.empty((0, 32), dtype=np.uint8)
+    return points, descriptors
 
 
 def filter_and_align_descriptors(f1: Tuple[t_points, t_descriptors], f2: Tuple[t_points, t_descriptors],
@@ -99,21 +104,15 @@ def filter_and_align_descriptors(f1: Tuple[t_points, t_descriptors], f2: Tuple[t
     assert f1[0].shape[1] == f2[0].shape[1] == 2  # descriptor size
     assert f1[1].shape[1] == f2[1].shape[1] == 32  # points size
 
-    # step 1: compute distance matrix (1 to 8 lines)
-
-
-    # step 2: computing the indexes of src dst so that src[src_idx,:] and dst[dst,:] refer to matching points.
-
-
-    # step 3: find a boolean index of the matched pairs that is true only if a match was significant.
-    # A match is considered significant if the ratio of its distance to the second best is lower than a given
-    # threshold.
-    # Hint: use the previously computed distance matrix to find the second best match.
-
-
-    # step 4: removing non-significant matches and return the aligned points (their location only!)
-
-    raise NotImplementedError
+    if len(f1[0]) == 0 or len(f2[0]) < 2:
+        return f1[0][:0], f2[0][:0]
+    # Compare every source descriptor with every destination descriptor.
+    distances = spatial.distance.cdist(f1[1], f2[1], metric=similarity_metric)
+    nearest = np.argsort(distances, axis=1)[:, :2]
+    rows = np.arange(len(f1[0]))
+    # Multiplication avoids division by zero and rejects tied perfect matches.
+    keep = distances[rows, nearest[:, 0]] < similarity_threshold * distances[rows, nearest[:, 1]]
+    return f1[0][keep], f2[0][nearest[keep, 0]]
 
 
 def compute_homography(f1: np.array, f2: np.array) -> np.array:
@@ -129,21 +128,18 @@ def compute_homography(f1: np.array, f2: np.array) -> np.array:
     Returns:
         A [3 x 3] numpy array containing normalised homography matrix.
     """
-    # Homogeneous coordinates
-    homography_matrix = np.zeros((3, 3))
-    assert f1.shape[0] == f1.shape[0] >= 4
-
-    # TODO 3
-    # - Construct the (>=8) x 9 matrix A.
-    # - Use the formula from the exercise sheet.
-    # - Note that every match contributes to exactly two rows of the matrix.
-    # - Extract the homogeneous solution of Ah=0 as the rightmost column vector of V.
-    # - Store the result in H.
-    # - Normalize H
-    # Hint: No loops are needed but up to to 2 nested loops might make the solution easier.
-
-    raise NotImplementedError
-    return homography_matrix
+    assert f1.shape[0] == f2.shape[0] >= 4
+    points = np.column_stack((f1, np.ones(len(f1))))
+    A = np.zeros((2 * len(f1), 9))
+    # Each match contributes one equation for x and one for y.
+    A[0::2, :3] = -points
+    A[1::2, 3:6] = -points
+    A[0::2, 6:] = points * f2[:, 0:1]
+    A[1::2, 6:] = points * f2[:, 1:2]
+    # The final right singular vector solves the homogeneous system Ah = 0.
+    _, _, Vt = np.linalg.svd(A, full_matrices=A.shape[0] < 9)
+    H = Vt[-1].reshape(3, 3)
+    return H / H[2, 2]
 
 
 def _get_inlier_count(src_points: np.array, dst_points: np.array, homography: np.array,
@@ -165,20 +161,12 @@ def _get_inlier_count(src_points: np.array, dst_points: np.array, homography: np
     assert src_points.shape[1] == dst_points.shape[1] == 2
     assert src_points.shape[0] == dst_points.shape[0]
 
-    # step 1: create normalized coordinates for points (maybe [x, y] --> [x, y, 1]) (4 lines)
-
-
-    # step 2: project the image points from image 1 to image 2 using the homography (1 line)
-    # Hint: You can use np.dot here
-
-
-    # step 3: re-normalize the projected points ([x, y, l] --> [x/l, y/l]) (1 line)
-
-
-    # step 4: compute and return number of inliers (3 lines)
-    # Hint: You might use np.linalg.norm
-
-    raise NotImplementedError
+    points = np.column_stack((src_points, np.ones(len(src_points))))
+    projected = points @ homography.T
+    # Points at infinity cannot be finite-distance inliers.
+    valid = np.abs(projected[:, 2]) > np.finfo(float).eps
+    projected = projected[valid, :2] / projected[valid, 2:3]
+    return int(np.count_nonzero(np.linalg.norm(projected - dst_points[valid], axis=1) < distance_threshold))
 
 
 def ransac(src_features: Tuple[t_points, t_descriptors], dst_features: Tuple[t_points, t_descriptors], steps,
@@ -200,8 +188,9 @@ def ransac(src_features: Tuple[t_points, t_descriptors], dst_features: Tuple[t_p
         A numpy array containing the homography.
     """
 
-    # step 1: filter and align descriptors (1 line)
-
+    src, dst = filter_and_align_descriptors(src_features, dst_features, similarity_threshold)
+    if not 4 <= n_points <= len(src):
+        raise ValueError("RANSAC requires at least n_points matching points and n_points >= 4")
 
     # step 2: initialize the optimization loop
     best_count = 0
@@ -210,19 +199,16 @@ def ransac(src_features: Tuple[t_points, t_descriptors], dst_features: Tuple[t_p
     # step 3: optimization loop
     for n in range(steps):
 
-        # step a: select random subset of points (at least 4 points) (2 lines)
-        pass
-
-        # step b: compute homography for the random points (1 line)
-
-
-        # step c: compare the current homography to the current best homography and update the best homography using
-        # inlier count (4 lines)
+        # Sample without replacement, then score the hypothesis against all matches.
+        indices = np.random.choice(len(src), n_points, replace=False)
+        homography = compute_homography(src[indices], dst[indices])
+        count = _get_inlier_count(src, dst, homography, distance_threshold)
+        if count > best_count:
+            best_count, best_homography = count, homography
 
     print(f"After {steps:4} steps: {best_count} RANSAC points match!")
 
     # step 4: return the best homography
-    raise NotImplementedError
     return best_homography
 
 
@@ -307,13 +293,9 @@ def translate_homographies(homographies: t_homographies, dx: float, dy: float):
     Returns:
         a copy of the homographies dict which maps the same keys to the translated matrices.
     """
-    # step 1: create a translation matrix (3 lines)
-
-
-    # step 2: apply translation matrix on every homography matrix (2 lines)
-
-
-    raise NotImplementedError
+    translation = np.array([[1, 0, dx], [0, 1, dy], [0, 0, 1]])
+    # Left multiplication shifts destination coordinates without changing the inputs.
+    return {key: translation @ H for key, H in homographies.items()}
 
 
 def stitch_panorama(images: t_images, homographies: t_homographies, output_size: Tuple[int, int],

@@ -11,7 +11,7 @@ if __name__ == "__main__":
     ## Note: implement show_images in utils/functions.py
     input_path = os.path.join("resources", "img.png")
     output_path = os.path.join(os.getcwd(), "resources/results")
-    img = cv2.imread(input_path, cv2.IMREAD_COLOR)
+    img = cv2.imread(input_path)
     show_images([img], ["Display Image"])
 
     ## TODO 3.2r
